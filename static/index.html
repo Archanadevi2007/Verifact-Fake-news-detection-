@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriFact — Fake News Detector</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%231B2A4A'%3E%3Crect width='24' height='24' rx='6'/%3E%3Cpath d='M12 4l6 2.3v5.1c0 4.3-2.6 7.4-6 8.6-3.4-1.2-6-4.3-6-8.6V6.3L12 4z' fill='none' stroke='%23F6F3EC' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M9.2 12l2 2 3.8-4' fill='none' stroke='%23149A67' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
+  <meta
+    name="description"
+    content="VeriFact is a lightweight, offline machine learning news credibility analyzer powered by TF-IDF and FastAPI."
+  />
+
+  <!-- Fonts: Newsroom Serif + Clean UI Sans + Tabular Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS via CDN (as requested) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'Cambria', 'serif'],
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            paper: '#F6F3EC',
+            surface: '#FFFFFF',
+            rule: '#DDD7CA',
+            ink: '#16181D',
+            slate: '#545B66',
+            navy: '#1B2A4A',
+            real: {
+              DEFAULT: '#0B6B46',
+              bright: '#149A67',
+              soft: '#EAF6F0',
+              border: '#B8E0CE',
+            },
+            fake: {
+              DEFAULT: '#B42318',
+              bright: '#D92D20',
+              soft: '#FDF0EE',
+              border: '#F2C1BC',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-paper text-ink font-sans antialiased min-h-screen flex flex-col">
+  <!-- Editorial Masthead -->
+  <header class="masthead border-b border-rule bg-surface/90 backdrop-blur-sm sticky top-0 z-30">
+    <div class="masthead-top-rule"></div>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div class="brand-mark shrink-0" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-serif text-2xl sm:text-[1.75rem] font-semibold tracking-tight leading-none text-ink">
+            VeriFact <span class="text-slate font-normal text-lg sm:text-xl">— Fake News Detector</span>
+          </h1>
+          <p class="mt-1 text-xs sm:text-[13px] text-slate">
+            Predictions are ML-based linguistic estimates and do not replace independent fact-checking.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 self-start sm:self-center">
+        <span
+          id="health-status"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-paper border border-rule text-slate font-mono"
+          title="Live backend model status"
+        >
+          <span id="health-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span id="health-label">Connecting…</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Editorial Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+      <!-- Left Primary Column: Input Panel + Result Card -->
+      <div class="lg:col-span-8 space-y-6">
+        <!-- Input Panel -->
+        <section
+          aria-labelledby="input-heading"
+          class="editorial-card bg-surface border border-rule rounded-xl p-5 sm:p-7"
+        >
+          <div class="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 pb-4 mb-5 border-b border-rule/80">
+            <div class="min-w-0">
+              <h2 id="input-heading" class="font-serif text-xl font-semibold text-ink tracking-tight">
+                Article Inspection Desk
+              </h2>
+              <p class="text-xs sm:text-sm text-slate mt-0.5">
+                Paste a headline, article excerpt, or forwarded claim to inspect credibility signals.
+              </p>
+            </div>
+
+            <!-- Paste Sample Quick-Fill Control -->
+            <div class="relative shrink-0" id="sample-menu-wrapper">
+              <button
+                type="button"
+                id="paste-sample-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rule bg-paper hover:bg-[#ECE7DC] text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-navy/30"
+              >
+                <svg class="w-3.5 h-3.5 text-slate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>Paste Sample</span>
+                <svg class="w-3 h-3 text-slate transition-transform" id="sample-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+
+              <!-- Sample Preset Popover -->
+              <div
+                id="sample-popover"
+                role="menu"
+                class="sample-popover hidden absolute right-0 mt-2 w-64 bg-surface border border-rule rounded-xl shadow-lg p-1.5 z-20"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-sample="real"
+                  class="w-full text-left px-3 py-2.5 rounded-lg hover:bg-real-soft transition-colors group"
+                >
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-real">Real News Preset</span>
+                    <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-real-soft text-real border border-real-border">Real</span>
+                  </div>
+                  <p class="text-[11px] text-slate mt-1 leading-snug">
+                    Central bank policy report with neutral attribution &amp; statistics.
+                  </p>
+                </button>
+                <div class="my-1 border-t border-rule/70"></div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-sample="fake"
+                  class="w-full text-left px-3 py-2.5 rounded-lg hover:bg-fake-soft transition-colors group"
+                >
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-fake">Fake News Preset</span>
+                    <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-fake-soft text-fake border border-fake-border">Fake</span>
+                  </div>
+                  <p class="text-[11px] text-slate mt-1 leading-snug">
+                    Sensational miracle-cure hoax with urgent viral phrasing.
+                  </p>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <form id="predict-form" class="space-y-4" novalidate>
+            <!-- Headline Input -->
+            <div>
+              <label for="headline-input" class="block text-xs font-semibold uppercase tracking-wider text-slate mb-1.5">
+                Article Headline <span class="font-normal normal-case tracking-normal text-slate/80">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="headline-input"
+                name="title"
+                maxlength="500"
+                placeholder="e.g., Central Bank Holds Interest Rates Steady Amid Cooling Inflation"
+                class="editorial-input w-full rounded-lg border border-rule bg-[#FCFBF8] px-3.5 py-2.5 text-sm text-ink placeholder:text-slate/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-navy/25 focus:border-navy transition-all"
+              />
+            </div>
+
+            <!-- Body Textarea -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="article-input" class="block text-xs font-semibold uppercase tracking-wider text-slate">
+                  Article Body / Text
+                </label>
+                <span id="live-stats" class="text-[11px] font-mono text-slate">0 words · 0 chars</span>
+              </div>
+              <textarea
+                id="article-input"
+                name="text"
+                rows="7"
+                maxlength="25000"
+                placeholder="Paste the full article paragraph, headline claim, or social media post here for analysis…"
+                class="editorial-input w-full rounded-lg border border-rule bg-[#FCFBF8] px-3.5 py-3 text-sm leading-relaxed text-ink placeholder:text-slate/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-navy/25 focus:border-navy transition-all resize-y"
+              ></textarea>
+            </div>
+
+            <!-- Inline Error Message -->
+            <div
+              id="error-banner"
+              role="alert"
+              class="hidden rounded-lg border border-fake-border bg-fake-soft px-3.5 py-2.5 text-xs sm:text-sm text-fake flex items-start gap-2.5"
+            >
+              <svg class="w-4 h-4 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+              <span id="error-text"></span>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <button
+                  type="submit"
+                  id="analyze-btn"
+                  class="btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-navy text-white text-sm font-semibold hover:bg-[#101B33] active:scale-[0.99] transition-all focus:outline-none focus:ring-2 focus:ring-navy/40 focus:ring-offset-2 disabled:opacity-65 disabled:cursor-not-allowed"
+                >
+                  <svg id="analyze-spinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                  </svg>
+                  <svg id="analyze-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <span id="analyze-label">Analyze News</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="clear-btn"
+                  class="px-4 py-2.5 rounded-lg border border-rule bg-surface hover:bg-paper text-sm font-medium text-slate hover:text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-navy/20"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <span class="hidden sm:inline text-[11px] font-mono text-slate/80">
+                Ctrl / ⌘ + Enter
+              </span>
+            </div>
+          </form>
+        </section>
+
+        <!-- Result Card Section -->
+        <section id="result-region" aria-live="polite">
+          <!-- Quiet Empty State -->
+          <div
+            id="result-placeholder"
+            class="border border-dashed border-rule rounded-xl bg-surface/55 px-6 py-9 text-center"
+          >
+            <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-paper border border-rule text-slate mb-3">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="8" y1="13" x2="16" y2="13"></line>
+                <line x1="8" y1="17" x2="13" y2="17"></line>
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-medium text-ink">Awaiting an article</h3>
+            <p class="text-xs sm:text-sm text-slate max-w-md mx-auto mt-1 leading-relaxed">
+              Submit any headline or excerpt above—or use <strong class="font-medium text-ink">Paste Sample</strong> to test immediately. VeriFact will show the predicted verdict, confidence meter, and influential key signals.
+            </p>
+          </div>
+
+          <!-- Populated Animated Result Card -->
+          <article
+            id="result-card"
+            class="hidden editorial-card bg-surface border border-rule rounded-xl overflow-hidden"
+          >
+            <div id="result-accent-bar" class="h-1.5 w-full bg-real-bright"></div>
+
+            <div class="p-5 sm:p-7 space-y-6">
+              <!-- Top Verdict Row -->
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-rule/80">
+                <div class="space-y-2">
+                  <div class="flex items-center gap-2.5 flex-wrap">
+                    <span
+                      id="verdict-badge"
+                      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-sm font-bold tracking-tight bg-real-soft text-real border border-real-border"
+                    >
+                      <span id="verdict-icon"></span>
+                      <span id="verdict-text">Likely Real</span>
+                    </span>
+                    <span id="result-headline-echo" class="text-xs text-slate font-medium truncate max-w-xs sm:max-w-sm"></span>
+                  </div>
+                  <p id="verdict-summary" class="text-xs sm:text-sm text-slate leading-relaxed max-w-xl"></p>
+                </div>
+
+                <div class="sm:text-right shrink-0">
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-slate">Confidence</div>
+                  <div id="confidence-value" class="font-mono text-3xl sm:text-4xl font-semibold tracking-tight text-ink tabular-nums">
+                    0.0%
+                  </div>
+                </div>
+              </div>
+
+              <!-- Visual Confidence Progress Meter -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-xs font-mono">
+                  <span class="text-real font-medium">Real <span id="prob-real-label">0%</span></span>
+                  <span class="text-fake font-medium">Fake <span id="prob-fake-label">0%</span></span>
+                </div>
+                <div
+                  class="h-3.5 w-full rounded-full bg-paper border border-rule/80 overflow-hidden flex"
+                  role="img"
+                  aria-label="Probability split between Real and Fake"
+                >
+                  <div
+                    id="meter-real"
+                    class="meter-fill h-full bg-real-bright"
+                    style="width: 50%;"
+                  ></div>
+                  <div
+                    id="meter-fake"
+                    class="meter-fill h-full bg-fake-bright"
+                    style="width: 50%;"
+                  ></div>
+                </div>
+              </div>
+
+              <!-- Article Metrics Strip -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                <div class="metric-tile rounded-lg bg-paper/70 border border-rule/70 px-3.5 py-2.5">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-slate">Words</div>
+                  <div id="metric-words" class="font-mono text-base font-semibold text-ink tabular-nums mt-0.5">—</div>
+                </div>
+                <div class="metric-tile rounded-lg bg-paper/70 border border-rule/70 px-3.5 py-2.5">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-slate">Read Time</div>
+                  <div id="metric-readtime" class="font-mono text-base font-semibold text-ink tabular-nums mt-0.5">—</div>
+                </div>
+                <div class="metric-tile rounded-lg bg-paper/70 border border-rule/70 px-3.5 py-2.5">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-slate">Active Terms</div>
+                  <div id="metric-tokens" class="font-mono text-base font-semibold text-ink tabular-nums mt-0.5">—</div>
+                </div>
+                <div class="metric-tile rounded-lg bg-paper/70 border border-rule/70 px-3.5 py-2.5">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-slate">Classifier</div>
+                  <div id="metric-model" class="font-mono text-[13px] font-semibold text-ink truncate mt-1">—</div>
+                </div>
+              </div>
+
+              <!-- Key Signals Section -->
+              <div class="pt-2 border-t border-rule/80">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 class="font-serif text-base font-semibold text-ink">Key Signals</h3>
+                    <p class="text-[11px] text-slate">
+                      Top words &amp; phrases ranked by TF-IDF &times; model coefficient impact.
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-3 text-[11px] text-slate font-mono">
+                    <span class="inline-flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-real-bright"></span> Toward Real
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-fake-bright"></span> Toward Fake
+                    </span>
+                  </div>
+                </div>
+
+                <div id="keywords-container" class="flex flex-wrap gap-2"></div>
+              </div>
+            </div>
+          </article>
+        </section>
+      </div>
+
+      <!-- Right Editorial Rail: History + Model Snapshot -->
+      <aside class="lg:col-span-4 space-y-6">
+        <!-- Recent Checks History -->
+        <section
+          aria-labelledby="history-heading"
+          class="editorial-card bg-surface border border-rule rounded-xl p-5"
+        >
+          <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-rule/80">
+            <div>
+              <h2 id="history-heading" class="font-serif text-lg font-semibold text-ink leading-tight">
+                Recent Checks
+              </h2>
+              <p class="text-[11px] text-slate">Last 5 analyses saved locally</p>
+            </div>
+            <button
+              type="button"
+              id="clear-history-btn"
+              class="text-xs font-medium text-slate hover:text-fake disabled:opacity-40 disabled:hover:text-slate transition-colors"
+              disabled
+            >
+              Clear
+            </button>
+          </div>
+
+          <div id="history-empty" class="py-6 text-center text-xs text-slate">
+            Your analyzed headlines will appear here for quick review.
+          </div>
+
+          <ul id="history-list" class="space-y-2.5 hidden"></ul>
+        </section>
+
+        <!-- Lightweight Model Snapshot -->
+        <section
+          aria-labelledby="snapshot-heading"
+          class="editorial-card bg-surface border border-rule rounded-xl p-5 space-y-3.5"
+        >
+          <div class="pb-3 border-b border-rule/80">
+            <h2 id="snapshot-heading" class="font-serif text-lg font-semibold text-ink leading-tight">
+              Model Snapshot
+            </h2>
+            <p class="text-[11px] text-slate">Offline TF-IDF pipeline telemetry</p>
+          </div>
+
+          <dl class="space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">Algorithm</dt>
+              <dd id="info-model" class="font-mono font-medium text-ink">—</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">Hold-Out Accuracy</dt>
+              <dd id="info-accuracy" class="font-mono font-medium text-real">—</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">5-Fold CV Accuracy</dt>
+              <dd id="info-cv" class="font-mono font-medium text-ink">—</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">Dataset Size</dt>
+              <dd id="info-dataset" class="font-mono font-medium text-ink">—</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">Vocabulary</dt>
+              <dd id="info-vocab" class="font-mono font-medium text-ink">—</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-slate">Saved Model Size</dt>
+              <dd id="info-size" class="font-mono font-medium text-ink">—</dd>
+            </div>
+          </dl>
+
+          <p class="pt-3 border-t border-rule/70 text-[11px] leading-relaxed text-slate">
+            Built with regex preprocessing and zero external NLP corpora or large transformers. Metrics reflect the curated starter dataset (<code class="font-mono text-[10px] bg-paper px-1 py-0.5 rounded">sample_news.csv</code>).
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="border-t border-rule/80 bg-surface/60 mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate">
+      <span>VeriFact &mdash; Lightweight Fake News Detection</span>
+      <span class="font-mono text-[11px]">FastAPI &middot; scikit-learn &middot; Offline TF-IDF</span>
+    </div>
+  </footer>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>

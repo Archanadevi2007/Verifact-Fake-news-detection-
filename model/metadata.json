@@ -1,0 +1,52 @@
+{
+  "model_name": "LogisticRegression",
+  "dataset_path": "dataset/sample_news.csv",
+  "dataset_size": 220,
+  "dataset_size_kb": 53.5,
+  "train_size": 176,
+  "test_size": 44,
+  "vocab_size": 5000,
+  "accuracy": 100.0,
+  "precision": 100.0,
+  "recall": 100.0,
+  "f1_score": 100.0,
+  "cv_accuracy_mean": 100.0,
+  "cv_f1_mean": 100.0,
+  "confusion_matrix": [
+    [
+      22,
+      0
+    ],
+    [
+      0,
+      22
+    ]
+  ],
+  "classes": [
+    "FAKE",
+    "REAL"
+  ],
+  "vectorizer_size_kb": 51.4,
+  "model_size_kb": 15.2,
+  "trained_at": "2026-12-27T12:40:46.716389+00:00",
+  "candidates": [
+    {
+      "name": "LogisticRegression",
+      "accuracy": 100.0,
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "cv_accuracy_mean": 100.0,
+      "cv_f1_mean": 100.0
+    },
+    {
+      "name": "Calibrated LinearSVC",
+      "accuracy": 100.0,
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0,
+      "cv_accuracy_mean": 100.0,
+      "cv_f1_mean": 100.0
+    }
+  ]
+}
